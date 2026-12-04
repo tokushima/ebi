@@ -55,6 +55,43 @@ class Conf{
 		}
 	}
 
+	private static function assert_local_only(string $method): void{
+		if(!self::is_local()){
+			throw new \ebi\exception\BadMethodCallException($method.' is allowed only in local appmode');
+		}
+	}
+
+	/**
+	 * 定義済みの値を強制的に上書きする（ローカル環境専用）。
+	 *
+	 * set() は「最初の定義が勝つ（既存値は上書きしない）」のに対し、こちらは既存値があっても上書きする。
+	 * テストで一時的に設定を差し替える用途。復元は snapshot()/restore() を使う。
+	 * @param mixed $value
+	 * @throws \ebi\exception\BadMethodCallException ローカル以外で呼ばれた場合
+	 */
+	public static function overwrite(string $class_name, string $key, $value): void{
+		self::assert_local_only(__METHOD__);
+		self::$value[$class_name][$key] = $value;
+	}
+
+	/**
+	 * 現在の全定義のスナップショットを取得する（ローカル環境専用）。restore() で元に戻すために使う。
+	 * @throws \ebi\exception\BadMethodCallException ローカル以外で呼ばれた場合
+	 */
+	public static function snapshot(): array{
+		self::assert_local_only(__METHOD__);
+		return self::$value;
+	}
+
+	/**
+	 * snapshot() で取得した状態へ全定義を復元する（ローカル環境専用）。
+	 * @throws \ebi\exception\BadMethodCallException ローカル以外で呼ばれた場合
+	 */
+	public static function restore(array $snapshot): void{
+		self::assert_local_only(__METHOD__);
+		self::$value = $snapshot;
+	}
+
 	private static function exists(string $class_name, string $key): bool{
 		if(!array_key_exists($class_name, self::$value)){
 			self::resolve_class_alias($class_name);
