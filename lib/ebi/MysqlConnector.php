@@ -24,7 +24,11 @@ class MysqlConnector extends \ebi\DbConnector{
 			sprintf('mysql:dbname=%s;unix_socket=%s',$name,$sock);
 		
 		try{
-			$con = new \PDO($dsn,$user,$password);
+			// MYSQL_ATTR_FOUND_ROWS: UPDATE の affected-rows を「変更された行数」ではなく
+			// 「WHERE にマッチした行数」で返す（SQLite 等と同じ・ebi の NoRowsAffected 判定の前提）。
+			// これが無いと値が変わらない no-op UPDATE が 0 行扱いになり、Dao::update が
+			// 誤って NoRowsAffectedException を投げる（例: 同一行を同一値で再 UPDATE）。
+			$con = new \PDO($dsn,$user,$password,[\PDO::MYSQL_ATTR_FOUND_ROWS => true]);
 			$con->setAttribute(\PDO::ATTR_ERRMODE,\PDO::ERRMODE_EXCEPTION);
 			
 			if(!$autocommit){
