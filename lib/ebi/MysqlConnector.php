@@ -73,16 +73,20 @@ class MysqlConnector extends \ebi\DbConnector{
 			case 'number':
 			case 'float':
 				return $this->quotation($name).' '.(($dao->prop_anon($name,'decimal_places') !== null) ? sprintf('NUMERIC(%d,%d)',26-$dao->prop_anon($name,'decimal_places'),$dao->prop_anon($name,'decimal_places')) : 'DOUBLE');
-			case 'serial': return $this->quotation($name).' SERIAL';
+			// MySQL の SERIAL は BIGINT UNSIGNED のため負の番兵ID（例: システムスタッフ -1）が 1264 で弾かれる。
+			// 本番の auto_increment 列は符号付き int/bigint なので、符号付き BIGINT AUTO_INCREMENT に合わせる。
+			case 'serial': return $this->quotation($name).' BIGINT AUTO_INCREMENT';
 			case 'bool':
 			case 'boolean': return $this->quotation($name).' INT(1)';
 			case 'datetime':			
 			case 'timestamp': return $this->quotation($name).' DATETIME';
 			case 'date': return $this->quotation($name).' DATE';
 			case 'time': return $this->quotation($name).' INT';
+			// SQLite の整数は 64bit 符号付きのため、既存フィクスチャ/データは 32bit 超の id 等を使う。
+			// MySQL の INT(32bit) だと 1264 で溢れるので BIGINT(64bit 符号付き) に合わせる。
 			case 'intdate':
-			case 'int': 
-			case 'integer': return $this->quotation($name).' INT';
+			case 'int':
+			case 'integer': return $this->quotation($name).' BIGINT';
 			case 'email': return $this->quotation($name).' VARCHAR(255)';
 			default:
 				throw new \ebi\exception\InvalidArgumentException('undefined type `'.$type.'`');
@@ -95,10 +99,13 @@ class MysqlConnector extends \ebi\DbConnector{
 
 		foreach($dao->dao_columns(true) as $prop_name => $column){
 			if($this->create_table_prop_cond($dao,$prop_name)){
-				$column_str = '  '.$this->to_column_type($dao,$dao->prop_anon($prop_name,'type'),$column->column()).' NULL ';
+				// PRIMARY KEY に含まれる列は NOT NULL 必須（MySQL は nullable な PK を 1171 で拒否する）。
+				// serial は SERIAL が NOT NULL を内包するが、明示 NULL との競合を避けるため同様に NOT NULL を付ける。
+				$is_primary = ($dao->prop_anon($prop_name,'primary') === true || $dao->prop_anon($prop_name,'type') == 'serial');
+				$column_str = '  '.$this->to_column_type($dao,$dao->prop_anon($prop_name,'type'),$column->column()).($is_primary ? ' NOT NULL ' : ' NULL ');
 				$column_def[] = $column_str;
-				
-				if($dao->prop_anon($prop_name,'primary') === true || $dao->prop_anon($prop_name,'type') == 'serial'){
+
+				if($is_primary){
 					$primary[] = $this->quotation($column->column());
 				}
 			}
